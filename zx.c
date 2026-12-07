@@ -10,7 +10,12 @@
 #include "hardware/vreg.h"
 
 #include "device_config.h" // Hardware-specific defines for ST77 and keys.
+#ifdef HH_ST7735
+#include "hh_display.h" // Pico-GB handheld: ST7735 + I2S, see handheld/
+#include "handheld_boot.h"
+#else
 #include "st77xx.h"
+#endif
 
 // VRAM update tracking function, this is used inside mem.h.
 inline void vram_set_dirty_bitmap(uint16_t addr);
@@ -186,18 +191,22 @@ struct UISettingsItem {
         "clock", &EMU.emu_clock, 5000, 130000, 600000, NULL, NULL},
     {UI_EVENT_BORDER,
         "border", &EMU.show_border, 1, 0, 1, NULL, NULL},
+#ifndef HH_ST7735 // fixed scaler on the handheld
     {UI_EVENT_SCALING,
         "scaling", &EMU.scaling, 0, 0, 0,
         SettingsZoomValues, SettingsZoomValuesNames,
     },
+#endif
     {UI_EVENT_VOLUME,
         "volume", &EMU.volume, 1, 0, 20, NULL, NULL},
     {UI_EVENT_BRIGHTNESS,
         "bright", &EMU.brightness, 1, 0, ST77_MAX_BRIGHTNESS, NULL, NULL},
     {UI_EVENT_PARTIAL,
         "part-up", &EMU.partial_update, 1, 0, 1, NULL, NULL},
+#ifndef HH_ST7735 // I2S sound has no playback delay to tune
     {UI_EVENT_SYNC,
         "sync",(uint32_t*)&EMU.audio_sample_wait, 5, 0, 1000, NULL, NULL},
+#endif
     {UI_EVENT_NONE,
         "scan-p", (uint32_t*)&EMU.zx.scanline_period, 1, 10, 500, NULL, NULL}
 };
@@ -510,6 +519,12 @@ uint16_t palette_to_565(uint32_t color) {
     return st77xx_rgb565(color & 0xff, (color>>8) & 0xff, (color>>16) & 0xff);
 }
 
+#ifdef HH_ST7735
+#include "hh_zx.h" // update_display() for the 160x128 ST7735, I2S sound
+#define zx_set_clock(khz) hh_set_clock(khz)
+#else
+#define zx_set_clock(khz) do { set_sys_clock_khz(khz, false); sleep_us(50); } while (0)
+
 // Transfer the Spectrum CRT representation into the ST77xx display.
 // We allocate just a scanline of buffer and transfer it one at a time.
 //
@@ -736,6 +751,8 @@ void update_display(uint32_t scaling, uint32_t border, uint32_t blink) {
     EMU.last_update_border_color = EMU.zx.border_color;
 }
 
+#endif
+
 // This function maps GPIO state to the Spectrum keyboard registers.
 // Other than that, certain keys are pressed when a given frame is
 // reached, in order to enable the joystick or things like that.
@@ -831,6 +848,7 @@ void flush_zx_key_press(zx_t *zx) {
 // (Z80 audio pin high or low), so the greater the counter value
 // the smaller the volume.
 void set_volume(uint32_t volume) {
+    if (SPEAKER_PIN == -1) return; // no PWM speaker (handheld: I2S, see hh_zx.h)
     unsigned int slice_num = pwm_gpio_to_slice_num(SPEAKER_PIN);
     // Volume is in the range 0-20, however the greater the volume
     // the smaller our wrap value should be in order to increase the
@@ -838,6 +856,56 @@ void set_volume(uint32_t volume) {
     pwm_set_wrap(slice_num, 20-volume);
     pwm_set_enabled(slice_num, volume != 0);
 }
+
+#ifdef HH_ST7735
+#include "keymaps_txt.h" // games/keymaps.txt, made by CMake
+
+#ifndef ZX_ROM_ADDR
+#define ZX_ROM_ADDR 0x10080000u
+#endif
+
+// Size of the .z80 snapshot at p, from its own structure (the boot loader
+// doesn't pass the file size), or 0 if it isn't a 48K snapshot zx_quickload()
+// can load.
+static uint32_t hh_z80_size(const uint8_t *p, uint32_t max) {
+    if (max < 34) return 0;
+    if (p[6] | p[7]) { // version 1: PC in the header
+        uint8_t flags = p[12] == 0xff ? 1 : p[12];
+        if (!(flags & 0x20)) return 0; // uncompressed: not supported
+        for (uint32_t i = 30; i + 4 <= max && i < 30 + 49152*2; i++)
+            if (p[i] == 0 && p[i+1] == 0xED && p[i+2] == 0xED && p[i+3] == 0)
+                return i + 4;
+        return 0;
+    }
+    uint32_t ext = p[30] | (p[31] << 8);
+    if ((ext != 23 && ext != 54 && ext != 55) || p[34] >= 3) return 0;
+    uint32_t off = 32 + ext;
+    for (int page = 0; page < 3; page++) { // 48K: pages 4, 5 and 8
+        if (off + 3 > max) return 0;
+        uint32_t len = p[off] | (p[off+1] << 8);
+        if (len == 0xffff) return 0; // uncompressed: not supported
+        off += 3 + len;
+    }
+    return off <= max ? off : 0;
+}
+
+// One game, put at ZX_ROM_ADDR by the handheld's SD boot loader. Its
+// keymap is looked up in the built-in copy of games/keymaps.txt.
+static int hh_single_game(void) {
+    const uint8_t *p = (const uint8_t *)ZX_ROM_ADDR;
+    uint32_t size = hh_z80_size(p, 0x10000000u + PICO_FLASH_SIZE_BYTES - ZX_ROM_ADDR);
+    if (!size) return 0;
+    GamesTableSize = 1;
+    GamesTable = malloc(sizeof(*GamesTable));
+    strcpy(GamesTable[0].name, "GAME");
+    GamesTable[0].addr = (void *)p;
+    GamesTable[0].size = size;
+    EMU.keymap_file = (char *)hh_keymaps_txt;
+    EMU.menu_active = 0; // straight into the game; START opens the menu
+    printf("Game from the boot loader: %lu bytes\n", (unsigned long)size);
+    return 1;
+}
+#endif
 
 // Called at startup to seek the games snapshots (Z80 files) and populate
 // the games table. Return true if games were found, otherwise zero
@@ -864,6 +932,9 @@ int populate_games_list(void) {
         }
         p = NULL; // Signal no found.
     }
+#ifdef HH_ST7735
+    if (!p) return hh_single_game(); // A .z80 put in flash by the boot loader?
+#endif
     if (!p) return 0; // No games in the flash, or wrong alignment.
 
     // Populate our games table. To start, check the size: the Pico supports
@@ -941,7 +1012,7 @@ void init_emulator(void) {
     // flash). After loading the games list from the flash, we go
     // at full speed.
     vreg_set_voltage(VREG_VOLTAGE_1_30);
-    set_sys_clock_khz(EMU.base_clock, false); sleep_us(50);
+    zx_set_clock(EMU.base_clock);
 
     // Keys pin initialization.
     gpio_init(KEY_LEFT);
@@ -1221,7 +1292,7 @@ next_line:
 /* Load the specified game ID. The ID is just the index in the
  * games table. As a side effect, sets the keymap. */
 void load_game(int game_id) {
-    set_sys_clock_khz(EMU.base_clock, false); sleep_us(50);
+    zx_set_clock(EMU.base_clock);
     struct game_entry *g = &GamesTable[game_id];
     chips_range_t r = {.ptr=g->addr, .size=g->size};
     flush_zx_key_press(&EMU.zx); // Make sure no keys are down.
@@ -1244,7 +1315,7 @@ void load_game(int game_id) {
     get_keymap_for_current_game(game_id);
 
     EMU.loaded_game = game_id;
-    set_sys_clock_khz(EMU.emu_clock, false); sleep_us(50);
+    zx_set_clock(EMU.emu_clock);
     vram_force_dirty(); // Fully update the screen: we loaded a different
                         // video content.
 }
@@ -1310,6 +1381,16 @@ void core1_play_audio(void) {
 
 int main() {
     init_emulator();
+#ifdef HH_ST7735
+#ifdef HANDHELD_APP
+    handheld_take_play_request(); // the game is always in the same place
+#endif
+    for (unsigned pin = KEY_B; pin <= KEY_START; pin++) {
+        gpio_init(pin);
+        gpio_pull_up(pin);
+    }
+    hh_init();
+#endif
     st77xx_fill(0);
 
     // If we fail to populate the game list, the user failed to flash
@@ -1330,7 +1411,7 @@ int main() {
     }
 
     // Go to full speed and load the first game in the list.
-    set_sys_clock_khz(EMU.emu_clock, false); sleep_us(50);
+    zx_set_clock(EMU.emu_clock);
     load_game(EMU.selected_game);
 
     // Start the audio thread.
@@ -1362,7 +1443,7 @@ int main() {
                 vram_force_dirty();
                 break;
             case UI_EVENT_CLOCK:
-                set_sys_clock_khz(EMU.emu_clock, false);
+                zx_set_clock(EMU.emu_clock);
                 break;
             }
             if (ui_event != UI_EVENT_NONE) vram_force_dirty();
@@ -1374,6 +1455,16 @@ int main() {
         if (EMU.menu_active || EMU.tick < EMU.menu_left_at_tick+10)
             kflags = HANDLE_KEYPRESS_MACRO;
         handle_zx_key_press(&EMU.zx, EMU.keymap, EMU.tick, kflags);
+#ifdef HH_ST7735
+        if (hh_quit_held()) {
+#ifdef HANDHELD_APP
+            handheld_return_to_menu();
+#else
+            watchdog_reboot(0, 0, 0);
+#endif
+        }
+        if (!EMU.menu_active && hh_menu_pressed()) EMU.menu_active = 1;
+#endif
 
         // Run the Spectrum VM for a few ticks.
         start = get_absolute_time();
@@ -1402,7 +1493,7 @@ int main() {
         blink++;
 
         EMU.tick++;
-        printf("display: %llu us, zx(%u): %llu us, FPS: %.1f\n",
+        if (EMU.debug) printf("display: %llu us, zx(%u): %llu us, FPS: %.1f\n",
             update_time,
             FRAME_USEC, zx_exec_time,
             1000000.0/(float)(zx_exec_time+update_time));

@@ -136,6 +136,13 @@ typedef struct {
     uint32_t audiobuf_byte;             // Current byte to write.
     uint32_t audiobuf_bit;              // Current bit to write.
     volatile uint32_t audiobuf_notify;  // Just a brutal inter-process signal.
+#ifdef HH_ST7735
+    // Handheld build: zx_exec() fills audiobuf from bit 0 on each call and
+    // hands it over to zx_audio_frame() at the end, with the number of
+    // vblank interrupts (Spectrum frames) the call emulated.
+    uint32_t audiobuf_bits;
+    uint32_t frames;
+#endif
 
     int int_counter;
     uint32_t display_ram_bank;
@@ -147,6 +154,11 @@ typedef struct {
     uint8_t ram[3][0x4000];
     uint8_t rom[1][0x4000];
 } zx_t;
+
+#ifdef HH_ST7735
+// Handheld build: called at the end of zx_exec() (see zx.c / hh_zx.h).
+void zx_audio_frame(zx_t* sys);
+#endif
 
 // initialize a new ZX Spectrum instance
 void zx_init(zx_t* sys, const zx_desc_t* desc);
@@ -259,6 +271,9 @@ static uint64_t _zx_tick(zx_t* sys, uint64_t pins) {
             // start new frame, request vblank interrupt
             sys->scanline_y = 0;
             sys->blink_counter++;
+#ifdef HH_ST7735
+            sys->frames++;
+#endif
             // request vblank interrupt
             pins |= Z80_INT;
             // hold the INT pin for 32 ticks
@@ -342,8 +357,21 @@ uint32_t zx_exec(zx_t* sys, uint32_t micro_seconds) {
     // For games with specific needs, we will override the scanline period
     // to give them a bit of extra time, or less time if they start deleting
     // the old sprites too early.
+#ifdef HH_ST7735
+    sys->audiobuf_bits = 0;
+    sys->frames = 0;
+#endif
     for (uint32_t tick = 0; tick < num_ticks || sys->scanline_y != last_bitmap_scanline; tick++) {
         pins = _zx_tick(sys, pins);
+
+#ifdef HH_ST7735
+        if (!(tick & 0xf) && sys->audiobuf_bits < AUDIOBUF_LEN*32) {
+            uint32_t b = sys->audiobuf_bits++;
+            if (sys->beeper_state) sys->audiobuf[b>>5] |= 1u<<(b&31);
+            else sys->audiobuf[b>>5] &= ~(1u<<(b&31));
+        }
+        continue;
+#endif
 
         // Audio buffer handling.
         if (SPEAKER_PIN != -1 && !(tick & 0xf)) {
@@ -370,6 +398,9 @@ uint32_t zx_exec(zx_t* sys, uint32_t micro_seconds) {
         }
     }
     sys->pins = pins;
+#ifdef HH_ST7735
+    zx_audio_frame(sys);
+#endif
     kbd_update(&sys->kbd, micro_seconds);
     return num_ticks;
 }

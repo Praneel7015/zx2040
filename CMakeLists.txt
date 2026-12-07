@@ -11,6 +11,15 @@ pico_sdk_init()
 
 # rest of your project
 
+# Pico-GB handheld with a 1.8" ST7735 and I2S sound: cmake -DHANDHELD=ON
+# (see README-handheld.md). Builds zx_handheld (flashed on its own) and
+# zx_handheld_loader (ZX.uf2 for the SD boot loader).
+option(HANDHELD "Build for the Pico-GB handheld (ST7735, I2S)" OFF)
+if (HANDHELD)
+    include(${CMAKE_CURRENT_LIST_DIR}/handheld/handheld.cmake)
+    return()
+endif()
+
 ################################################################################
 add_executable(zx
     zx.c
