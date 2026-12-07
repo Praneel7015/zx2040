@@ -142,6 +142,9 @@ typedef struct {
     // vblank interrupts (Spectrum frames) the call emulated.
     uint32_t audiobuf_bits;
     uint32_t frames;
+    // Up to 16384 one-bit samples: one zx_exec() call runs 1 or 2 frames
+    // of 313 scanlines, so any scan-p up to 500 fits.
+    uint32_t hh_audiobuf[512];
 #endif
 
     int int_counter;
@@ -365,10 +368,10 @@ uint32_t zx_exec(zx_t* sys, uint32_t micro_seconds) {
         pins = _zx_tick(sys, pins);
 
 #ifdef HH_ST7735
-        if (!(tick & 0xf) && sys->audiobuf_bits < AUDIOBUF_LEN*32) {
+        if (!(tick & 0xf) && sys->audiobuf_bits < 512*32) {
             uint32_t b = sys->audiobuf_bits++;
-            if (sys->beeper_state) sys->audiobuf[b>>5] |= 1u<<(b&31);
-            else sys->audiobuf[b>>5] &= ~(1u<<(b&31));
+            if (sys->beeper_state) sys->hh_audiobuf[b>>5] |= 1u<<(b&31);
+            else sys->hh_audiobuf[b>>5] &= ~(1u<<(b&31));
         }
         continue;
 #endif

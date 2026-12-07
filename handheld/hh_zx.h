@@ -207,7 +207,7 @@ void __not_in_flash_func(zx_audio_frame)(zx_t *sys) {
         uint32_t end = (uint64_t)(i + 1) * nbits / n;
         uint32_t ones = 0, cnt = end - pos;
         for (; pos < end; pos++)
-            ones += (sys->audiobuf[pos >> 5] >> (pos & 31)) & 1;
+            ones += (sys->hh_audiobuf[pos >> 5] >> (pos & 31)) & 1;
         int32_t x = cnt ? (int32_t)(2 * ones - cnt) * amp / (int32_t)cnt : prev;
         int32_t y = x - prev + dc - (dc >> 9); /* DC blocker */
         prev = x;
@@ -242,7 +242,7 @@ static bool hh_quit_held(void) {
     return held >= 50;
 }
 
-/* START (alone) opens the menu. */
+/* START without SELECT: opens and closes the menu (zx.c). */
 static bool hh_menu_pressed(void) {
     return !gpio_get(KEY_START) && gpio_get(KEY_SELECT);
 }

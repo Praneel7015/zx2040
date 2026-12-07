@@ -872,18 +872,28 @@ static uint32_t hh_z80_size(const uint8_t *p, uint32_t max) {
     if (p[6] | p[7]) { // version 1: PC in the header
         uint8_t flags = p[12] == 0xff ? 1 : p[12];
         if (!(flags & 0x20)) return 0; // uncompressed: not supported
-        for (uint32_t i = 30; i + 4 <= max && i < 30 + 49152*2; i++)
+        // Walk the data as zx_quickload() decodes it, up to the end marker,
+        // and refuse anything that would unpack past the 48K of RAM.
+        uint32_t out = 0;
+        for (uint32_t i = 30; i + 4 <= max;) {
             if (p[i] == 0 && p[i+1] == 0xED && p[i+2] == 0xED && p[i+3] == 0)
-                return i + 4;
+                return out <= 49152 ? i + 4 : 0;
+            if (p[i] == 0xED && p[i+1] == 0xED) { out += p[i+2]; i += 4; }
+            else { out++; i++; }
+            if (out > 49152) return 0;
+        }
         return 0;
     }
     uint32_t ext = p[30] | (p[31] << 8);
-    if ((ext != 23 && ext != 54 && ext != 55) || p[34] >= 3) return 0;
-    uint32_t off = 32 + ext;
-    for (int page = 0; page < 3; page++) { // 48K: pages 4, 5 and 8
+    // hardware 0 or 1: a 48K Spectrum (2 = SamRam, 3+ = 128K and others)
+    if ((ext != 23 && ext != 54 && ext != 55) || p[34] > 1) return 0;
+    uint32_t off = 32 + ext, seen = 0;
+    for (int page = 0; page < 3; page++) { // 48K: pages 4, 5 and 8, once each
         if (off + 3 > max) return 0;
-        uint32_t len = p[off] | (p[off+1] << 8);
+        uint32_t len = p[off] | (p[off+1] << 8), nr = p[off+2];
         if (len == 0xffff) return 0; // uncompressed: not supported
+        if ((nr != 4 && nr != 5 && nr != 8) || (seen & (1u << nr))) return 0;
+        seen |= 1u << nr;
         off += 3 + len;
     }
     return off <= max ? off : 0;
@@ -1407,6 +1417,15 @@ int main() {
             }
             update_display(EMU.scaling,EMU.show_border,0);
             printf("PLEASE LOAD GAMES SNAPSHOTS\n");
+#ifdef HH_ST7735
+            if (hh_quit_held()) {
+#ifdef HANDHELD_APP
+                handheld_return_to_menu();
+#else
+                watchdog_reboot(0, 0, 0);
+#endif
+            }
+#endif
         }
     }
 
@@ -1463,7 +1482,22 @@ int main() {
             watchdog_reboot(0, 0, 0);
 #endif
         }
-        if (!EMU.menu_active && hh_menu_pressed()) EMU.menu_active = 1;
+        // START opens the menu; START again closes it and goes back to
+        // the game as it was (fire on the game reloads it, as upstream).
+        {
+            static bool start_was_down;
+            bool start = hh_menu_pressed();
+            if (start && !start_was_down) {
+                if (!EMU.menu_active) {
+                    EMU.menu_active = 1;
+                } else {
+                    EMU.menu_active = 0;
+                    EMU.menu_left_at_tick = EMU.tick;
+                    vram_force_dirty();
+                }
+            }
+            start_was_down = start;
+        }
 #endif
 
         // Run the Spectrum VM for a few ticks.

@@ -43,7 +43,7 @@ Without `-DHANDHELD=ON` this repository builds exactly as before.
 |---|---|
 | D-pad | left / right / up / down, as mapped by the game's keymap |
 | A or B | fire |
-| START | open the menu (UP/DOWN choose, LEFT/RIGHT change a setting, fire on the game: back to it) |
+| START | open the menu (UP/DOWN choose, LEFT/RIGHT change a setting); START again closes it and goes back to the game where it was (fire on the game restarts it, as upstream) |
 | SELECT + START, hold 2 s | back to the boot loader's list |
 | LEFT + RIGHT, hold | open the menu (upstream) |
 
@@ -73,7 +73,8 @@ negative: `ST7735_INVERT=1`; a line of garbage on one edge:
 2. Copy `ZX.uf2` and your `.z80` files to the root folder of the SD card.
 3. Hold SELECT while switching on, choose a game, press A.
 
-Only 48K snapshots in the compressed `.z80` format load (as upstream);
+Only 48K snapshots in the compressed `.z80` format load (as upstream;
+others show "PLEASE LOAD GAMES", SELECT+START goes back);
 `.tap`/`.tzx` tapes and 128K games don't.
 
 ## Testing
