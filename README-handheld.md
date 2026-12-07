@@ -89,12 +89,12 @@ ST7735, using the demo in `games/z80`.
   on the handheld's ST7735 driver
 * `handheld/st7735.c/.h`, `handheld_boot.h`, `handheld_app.cmake`: shared with
   the other handheld ports
-* `handheld/i2s/`: I2S output by Vincent Mistler (MIT), from Pico-GB
+* `handheld/i2s/`: I2S output from Pico-GB: `i2s.c`/`i2s.h` by Vincent Mistler (MIT), `audio_i2s.pio` by Raspberry Pi (BSD-3-Clause)
 * `handheld/handheld.cmake`, `devices/picogb_st7735.h`: build and pins
 * `zx.c`, `zx.h`, `CMakeLists.txt`: small changes, each marked `HH_ST7735`
   or `HANDHELD`
 
-All of it is MIT licensed, like ZX2040.
+All of it is MIT licensed, like ZX2040, except `handheld/i2s/audio_i2s.pio` (BSD-3-Clause, Raspberry Pi).
 
 ## Credits
 
