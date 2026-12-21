@@ -4,7 +4,7 @@
 
 set(HH ${CMAKE_CURRENT_LIST_DIR})
 set(ZX_ROM_ADDR 0x10080000 CACHE STRING "Flash address of the .z80 game (boot loader)")
-set(ST7735_DEFS "" CACHE STRING "Display tuning, e.g. ST7735_MADCTL=0xA8")
+set(ST7735_DEFS "" CACHE STRING "Display tuning, e.g. ST7735_MADCTL=0xA0")
 
 # device_config.h and the built-in keymaps
 file(WRITE ${CMAKE_CURRENT_BINARY_DIR}/hh_gen/device_config.h

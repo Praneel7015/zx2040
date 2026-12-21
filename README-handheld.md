@@ -70,9 +70,9 @@ cmake --build build-hh
 | `zx_handheld` | flashing on its own; then a game with `games/loadgames.py`, or one `.z80` with `picotool load -v -t bin game.z80 -o 0x10080000` |
 
 Display settings are passed with
-`-DST7735_DEFS="ST7735_MADCTL=0xA8;ST7735_INVERT=1"` (picture upside down:
-`ST7735_MADCTL=0xA8`, as the default `0x68` puts the module's SD slot on
-top; red and blue swapped: `0x60` or `0xA0`; colours like a
+`-DST7735_DEFS="ST7735_MADCTL=0xA0;ST7735_INVERT=1"` (picture upside down:
+`ST7735_MADCTL=0xA0`, as the default `0x60` puts the module's SD slot on
+top; red and blue swapped: `0x68` or `0xA8`; colours like a
 negative: `ST7735_INVERT=1`; a line of garbage on one edge:
 `ST7735_XOFF=1;ST7735_YOFF=2`).
 
