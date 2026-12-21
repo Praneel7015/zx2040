@@ -70,8 +70,9 @@ cmake --build build-hh
 | `zx_handheld` | flashing on its own; then a game with `games/loadgames.py`, or one `.z80` with `picotool load -v -t bin game.z80 -o 0x10080000` |
 
 Display settings are passed with
-`-DST7735_DEFS="ST7735_MADCTL=0x68;ST7735_INVERT=1"` (picture upside down:
-`ST7735_MADCTL=0x68`; red and blue swapped: `0xA0` or `0x60`; colours like a
+`-DST7735_DEFS="ST7735_MADCTL=0xA8;ST7735_INVERT=1"` (picture upside down:
+`ST7735_MADCTL=0xA8`, as the default `0x68` puts the module's SD slot on
+top; red and blue swapped: `0x60` or `0xA0`; colours like a
 negative: `ST7735_INVERT=1`; a line of garbage on one edge:
 `ST7735_XOFF=1;ST7735_YOFF=2`).
 
@@ -79,7 +80,7 @@ negative: `ST7735_INVERT=1`; a line of garbage on one edge:
 
 1. Flash the boot loader once (`handheld_loader.uf2` from the Pico-GB repo).
 2. Copy `ZX.uf2` and your `.z80` files to the root folder of the SD card.
-3. Hold SELECT while switching on, choose a game, press A.
+3. Switch on, choose a game from the list, press A.
 
 Only 48K snapshots in the compressed `.z80` format load (as upstream;
 others show "PLEASE LOAD GAMES", SELECT+START goes back);

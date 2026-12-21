@@ -8,7 +8,7 @@ ZX Spectrum 48K for the Pico-GB handheld with a 1.8" ST7735 display, sound on th
 **Getting started (SD card):**
 1. Flash `handheld_loader.uf2` from the [Pico-GB release](https://github.com/Praneel7015/Pico-GB/releases/latest) once: hold BOOTSEL, plug in USB, drop the file on the RPI-RP2 drive.
 2. Copy `ZX.uf2` and your games to the root folder of a FAT32 SD card.
-3. Switch on while holding SELECT, choose a game, press A.
+3. Switch on, choose a game from the list, press A.
 
 Controls, saves and building it yourself: [README-handheld.md](https://github.com/Praneel7015/zx2040/blob/st7735/README-handheld.md) (`.github/scripts/build-handheld.sh` does exactly what this release did). Licence: MIT, like upstream.
 
